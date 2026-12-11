@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions for authentication and ownership validation
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Public curated recipes & master ingredients: readable by any signed-in user,
+    // writable only by Admin SDK / Cloud Functions (never directly by mobile clients).
+    match /recipes/{recipeId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    match /ingredients/{ingredientId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // User profile document: only the authenticated owner can read/create/update
+    match /users/{userId} {
+      allow read, create, update: if isOwner(userId);
+      allow delete: if false;
+
+      // User-specific subcollections: strictly isolated per userId
+      match /pantryItems/{itemId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.quantity is number
+          && request.resource.data.quantity >= 0
+          && request.resource.data.unit is string;
+      }
+
+      match /favorites/{recipeId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+
+      match /mealPlans/{planId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.dayOfWeek is string
+          && request.resource.data.mealType in ['breakfast', 'lunch', 'dinner']
+          && request.resource.data.recipeId is string;
+      }
+
+      match /shoppingLists/{itemId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.name is string
+          && request.resource.data.quantity is number
+          && request.resource.data.quantity >= 0
+          && request.resource.data.isChecked is bool;
+      }
+
+      match /pushTokens/{tokenId} {
+        allow read, create, update, delete: if isOwner(userId);
+      }
+    }
+  }
+}
