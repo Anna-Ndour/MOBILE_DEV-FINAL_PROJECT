@@ -162,11 +162,6 @@ State is split into focused contexts rather than one monolithic store:
 
 ---
 
-## 14. Screenshots
-*(Add screenshots of Login, Home, My Ingredients with Camera, Discover Recipes, Meal Planner, and Shopping List after running on your device.)*
-
----
-
 ## 15. Known Limitations
 - Curated recipes fall back to the built-in 8-recipe dataset if the Firestore `recipes` collection is empty.
 - Remote push notifications require a physical Android/iOS device running an EAS Development Build (not supported in Expo Go on Android in SDK 58).
