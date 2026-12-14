@@ -5,7 +5,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 admin.initializeApp();
 const db = admin.firestore();
 
-const EXPO_PUSH_ENDPOINT = 'https://exp.push.service/api/v2/push/send';
+const EXPO_PUSH_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
 
 interface ExpoPushTicket {
   status: 'ok' | 'error';

@@ -2,7 +2,7 @@
 // Receives a request from the authenticated Cooksy mobile app and dispatches
 // real remote push notifications through the Expo Push Service.
 
-const EXPO_PUSH_ENDPOINT = 'https://exp.push.service/api/v2/push/send';
+const EXPO_PUSH_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
 
 interface PushRequestBody {
   tokens?: string[];
