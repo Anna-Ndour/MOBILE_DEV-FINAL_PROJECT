@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { Platform } from 'react-native';
 
@@ -22,6 +22,9 @@ export interface PushRegistrationResult {
   status: 'granted' | 'denied' | 'simulator' | 'error';
   message?: string;
 }
+
+const SUPABASE_PUSH_URL = process.env.EXPO_PUBLIC_SUPABASE_PUSH_URL ?? '';
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
 /**
  * Requests notification permissions, obtains an Expo Push Token on a physical device,
@@ -90,7 +93,7 @@ export async function registerForPushNotificationsAsync(
       message:
         error instanceof Error
           ? error.message
-          : 'Failed to obtain Expo push token (requires a development build with EAS projectId).',
+          : 'Failed to obtain Expo push token (requires a development/preview build with EAS projectId).',
     };
   }
 }
@@ -109,16 +112,83 @@ export async function updateNotificationPreferences(
 }
 
 /**
- * Calls the Firebase Cloud Function `sendCooksyNotification` to send a real
- * remote push notification from the backend through Expo Push Service.
+ * Dispatches a real remote push notification through the Supabase Edge Function
+ * (or Firebase Cloud Function fallback) using the user's Firestore push tokens,
+ * and cleans up any DeviceNotRegistered tokens.
  */
 export async function sendRemoteTestNotification(
+  userId: string,
   title = 'Cooksy Kitchen Reminder',
   body = 'Time to check your pantry and plan tonight’s meal!'
 ): Promise<{ sent: number; removedInvalid: number }> {
-  if (!isFirebaseConfigured || !app) {
-    throw new Error('Firebase is not configured.');
+  if (SUPABASE_PUSH_URL && !SUPABASE_PUSH_URL.includes('your-project-ref')) {
+    const tokens: string[] = [];
+    const tokenDocMap = new Map<string, string>();
+
+    if (isFirebaseConfigured && db) {
+      const snap = await getDocs(collection(db, 'users', userId, 'pushTokens'));
+      for (const docSnap of snap.docs) {
+        const token = docSnap.data().expoPushToken;
+        if (typeof token === 'string' && token.startsWith('ExponentPushToken[')) {
+          tokens.push(token);
+          tokenDocMap.set(token, docSnap.id);
+        }
+      }
+    }
+
+    if (tokens.length === 0) {
+      return { sent: 0, removedInvalid: 0 };
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (SUPABASE_ANON_KEY) {
+      headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
+      headers.apikey = SUPABASE_ANON_KEY;
+    }
+
+    const response = await fetch(SUPABASE_PUSH_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        tokens,
+        title,
+        body,
+        data: { screen: '/(tabs)/planner' },
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Push backend error (${response.status}): ${text}`);
+    }
+
+    const result = (await response.json()) as {
+      sent?: number;
+      invalidTokens?: string[];
+    };
+
+    const invalidTokens = result.invalidTokens ?? [];
+    if (isFirebaseConfigured && db && invalidTokens.length > 0) {
+      for (const invalid of invalidTokens) {
+        const docId = tokenDocMap.get(invalid);
+        if (docId) {
+          await deleteDoc(doc(db, 'users', userId, 'pushTokens', docId));
+        }
+      }
+    }
+
+    return {
+      sent: result.sent ?? 0,
+      removedInvalid: invalidTokens.length,
+    };
   }
+
+  if (!isFirebaseConfigured || !app) {
+    throw new Error('Remote push backend is not configured.');
+  }
+
   const functions = getFunctions(app);
   const callable = httpsCallable<
     { title: string; body: string },

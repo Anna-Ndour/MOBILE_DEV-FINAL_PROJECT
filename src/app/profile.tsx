@@ -44,9 +44,10 @@ export default function ProfileScreen() {
   };
 
   const handleSendTest = async () => {
+    if (!user) return;
     setSendingTest(true);
     try {
-      const result = await sendRemoteTestNotification();
+      const result = await sendRemoteTestNotification(user.uid);
       Alert.alert(
         'Remote Push Sent',
         `Backend dispatched notification to ${result.sent} device(s).`
@@ -56,7 +57,7 @@ export default function ProfileScreen() {
         'Remote Push Error',
         error instanceof Error
           ? error.message
-          : 'Deploy Cloud Functions and run on a development build to test remote push.'
+          : 'Configure EXPO_PUBLIC_SUPABASE_PUSH_URL and run on a physical device.'
       );
     } finally {
       setSendingTest(false);

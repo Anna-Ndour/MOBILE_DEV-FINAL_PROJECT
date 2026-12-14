@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { usePantry } from '@/hooks/usePantry';
 import { db, isFirebaseConfigured } from '@/services/firebase';
 import { rankRecipesByPantry } from '@/services/matchingService';
+import { sendRemoteTestNotification } from '@/services/notificationService';
 import { fetchRecipes } from '@/services/recipeService';
 import { generateShoppingItems } from '@/services/shoppingService';
 import { MeasurementUnit } from '@/types/Ingredient';
@@ -149,6 +150,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     if (user && isFirebaseConfigured && db) {
       await setDoc(doc(db, 'users', user.uid, 'mealPlans', id), payload);
+      // Trigger a real remote push notification in the background
+      sendRemoteTestNotification(
+        user.uid,
+        'Meal Planned in Cooksy',
+        `${recipeName} is scheduled for ${dayOfWeek} (${mealType}).`
+      ).catch(() => {});
     } else {
       setMealPlans((prev) => [...prev.filter((p) => p.id !== id), { id, ...payload }]);
     }
